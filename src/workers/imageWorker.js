@@ -30,7 +30,7 @@ async function processJob(job) {
 
 function createImageWorker() {
   const worker = new Worker('image-processing', processJob, {
-    connection: { url: config.redisUrl },
+    connection: { url: config.redisUrl, tls: {} },
   });
 
   worker.on('failed', async (job, error) => {

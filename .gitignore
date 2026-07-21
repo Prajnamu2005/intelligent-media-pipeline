@@ -2,3 +2,9 @@ node_modules/
 .env
 uploads/
 *.log
+fake-image.jpg
+test-image.jpg
+image_1.jpeg
+image_2.jpeg
+image_3.jpeg
+eng.traineddata

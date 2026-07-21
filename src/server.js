@@ -10,6 +10,7 @@ async function checkRedis() {
     lazyConnect: true,
     retryStrategy: () => null,
     connectTimeout: 5000,
+    tls: {},
   });
 
   try {
