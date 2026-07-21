@@ -1,7 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const fs = require('fs');
 const Image = require('../models/Image');
-const { enqueueImageJob } = require('../services/queueService');
+const { analyzeImage } = require('../services/imageAnalysis');
 const logger = require('../utils/logger');
 
 async function uploadImage(req, res, next) {
@@ -20,24 +20,33 @@ async function uploadImage(req, res, next) {
       path: file.path,
       mimeType: file.mimetype,
       size: file.size,
-      status: 'pending',
+      status: 'processing',
     });
 
-    try {
-      await enqueueImageJob(processingId);
-    } catch (queueError) {
-      await Image.deleteOne({ processingId });
-      fs.unlink(file.path, () => {});
-      logger.error('Failed to enqueue job, rolled back image and file', {
-        processingId,
-        error: queueError.message,
+    logger.info('Image uploaded, processing inline', { processingId, filename: file.originalname });
+
+    analyzeImage(file.path, processingId)
+      .then(async (analysis) => {
+        image.status = 'completed';
+        image.analysis = analysis;
+        if (analysis.duplicate?.phash) {
+          image.phash = analysis.duplicate.phash;
+        }
+        await image.save();
+        logger.info('Image analysis completed', { processingId });
+      })
+      .catch(async (err) => {
+        logger.error('Image analysis failed', { processingId, error: err.message });
+        await Image.findOneAndUpdate(
+          { processingId },
+          { status: 'failed', failureReason: err.message }
+        );
+      })
+      .finally(() => {
+        fs.unlink(file.path, () => {});
       });
-      return res.status(503).json({ error: 'Processing queue unavailable' });
-    }
 
-    logger.info('Image uploaded', { processingId, filename: file.originalname });
-
-    res.status(201).json({ processingId, status: image.status });
+    res.status(202).json({ processingId, status: 'processing' });
   } catch (error) {
     next(error);
   }
