@@ -1,8 +1,32 @@
 const { v4: uuidv4 } = require('uuid');
 const fs = require('fs');
 const Image = require('../models/Image');
+const { enqueueImageJob } = require('../services/queueService');
 const { analyzeImage } = require('../services/imageAnalysis');
 const logger = require('../utils/logger');
+
+async function processInline(file, processingId) {
+  try {
+    const analysis = await analyzeImage(file.path, processingId);
+    await Image.findOneAndUpdate(
+      { processingId },
+      {
+        status: 'completed',
+        analysis,
+        ...(analysis.duplicate?.phash ? { phash: analysis.duplicate.phash } : {}),
+      }
+    );
+    logger.info('Inline analysis completed', { processingId });
+  } catch (err) {
+    logger.error('Inline analysis failed', { processingId, error: err.message });
+    await Image.findOneAndUpdate(
+      { processingId },
+      { status: 'failed', failureReason: err.message }
+    );
+  } finally {
+    fs.unlink(file.path, () => {});
+  }
+}
 
 async function uploadImage(req, res, next) {
   try {
@@ -20,33 +44,31 @@ async function uploadImage(req, res, next) {
       path: file.path,
       mimeType: file.mimetype,
       size: file.size,
-      status: 'processing',
+      status: 'pending',
     });
 
-    logger.info('Image uploaded, processing inline', { processingId, filename: file.originalname });
-
-    analyzeImage(file.path, processingId)
-      .then(async (analysis) => {
-        image.status = 'completed';
-        image.analysis = analysis;
-        if (analysis.duplicate?.phash) {
-          image.phash = analysis.duplicate.phash;
-        }
-        await image.save();
-        logger.info('Image analysis completed', { processingId });
-      })
-      .catch(async (err) => {
-        logger.error('Image analysis failed', { processingId, error: err.message });
-        await Image.findOneAndUpdate(
-          { processingId },
-          { status: 'failed', failureReason: err.message }
-        );
-      })
-      .finally(() => {
-        fs.unlink(file.path, () => {});
+    let queued = false;
+    try {
+      await enqueueImageJob(processingId);
+      queued = true;
+      logger.info('Job enqueued to queue', { processingId });
+    } catch (queueError) {
+      logger.warn('Queue unavailable, falling back to inline processing', {
+        processingId,
+        error: queueError.message,
       });
+    }
 
-    res.status(202).json({ processingId, status: 'processing' });
+    if (!queued) {
+      image.status = 'processing';
+      await image.save();
+      processInline(file, processingId);
+    } else {
+      processInline(file, processingId);
+    }
+
+    logger.info('Image uploaded', { processingId, filename: file.originalname });
+    res.status(202).json({ processingId, status: image.status });
   } catch (error) {
     next(error);
   }
