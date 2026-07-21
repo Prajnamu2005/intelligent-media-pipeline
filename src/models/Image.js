@@ -25,6 +25,7 @@ const analysisSchema = new mongoose.Schema({
     camera: { type: String, default: null },
     software: { type: String, default: null },
     gps: { type: Boolean, default: null },
+    gpsCoordinates: { type: mongoose.Schema.Types.Mixed, default: null },
     orientation: { type: Number, default: null },
     density: { type: Number, default: null },
     hasAlpha: { type: Boolean, default: null },
@@ -34,8 +35,22 @@ const analysisSchema = new mongoose.Schema({
     isScreenshot: { type: Boolean, default: null },
     reasons: { type: mongoose.Schema.Types.Mixed, default: null },
   },
+  duplicate: {
+    isDuplicate: { type: Boolean, default: null },
+    duplicateOf: { type: String, default: null },
+    similarity: { type: Number, default: null },
+  },
+  tampering: {
+    score: { type: Number, default: null },
+    isTampered: { type: Boolean, default: null },
+    signals: { type: [String], default: [] },
+  },
   tamperingScore: { type: Number, default: null },
   confidence: { type: Number, default: null },
+  confidenceDetails: {
+    deductions: { type: [String], default: [] },
+    quality: { type: String, default: null },
+  },
 }, { _id: false });
 
 const imageSchema = new mongoose.Schema({
@@ -55,6 +70,7 @@ const imageSchema = new mongoose.Schema({
     enum: ['pending', 'processing', 'completed', 'failed'],
     default: 'pending',
   },
+  phash: { type: String, default: null },
   analysis: { type: analysisSchema, default: () => ({}) },
   failureReason: { type: String, default: null },
 }, { timestamps: true });

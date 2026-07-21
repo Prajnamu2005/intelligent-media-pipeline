@@ -4,68 +4,249 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vehicle Image Analyzer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; }
-    .container { max-width: 800px; margin: 40px auto; padding: 0 20px; }
-    h1 { text-align: center; margin-bottom: 30px; color: #1a1a2e; }
-    .card { background: #fff; border-radius: 12px; padding: 30px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
-    .upload-area { border: 2px dashed #ccc; border-radius: 12px; padding: 40px; text-align: center; cursor: pointer; transition: border-color 0.2s; }
-    .upload-area:hover { border-color: #4361ee; }
-    .upload-area.dragover { border-color: #4361ee; background: #f0f4ff; }
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 30% 20%, #111119 0%, #080808 50%, #000 100%);
+      color: #fff;
+      overflow-x: hidden;
+    }
+
+    .bg-orbs {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
+    }
+    .bg-orbs .orb {
+      position: absolute; border-radius: 50%; filter: blur(120px);
+    }
+    .orb-1 { width: 600px; height: 600px; background: rgba(120,120,160,0.06); top: -200px; left: -150px; }
+    .orb-2 { width: 500px; height: 500px; background: rgba(100,100,140,0.05); bottom: -150px; right: -100px; }
+    .orb-3 { width: 400px; height: 400px; background: rgba(140,140,180,0.04); top: 40%; left: 60%; transform: translate(-50%, -50%); }
+
+    .container { max-width: 860px; margin: 0 auto; padding: 40px 20px; position: relative; z-index: 1; }
+
+    .header { text-align: center; margin-bottom: 40px; }
+    .header h1 { font-size: 2.2rem; font-weight: 700; background: linear-gradient(135deg, #fff, #aaa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .header p { color: rgba(255,255,255,0.4); margin-top: 8px; font-size: 0.95rem; }
+
+    .glass {
+      background: rgba(255,255,255,0.04);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 20px;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .glass:hover { box-shadow: 0 8px 32px rgba(0,0,0,0.6); }
+
+    .upload-area {
+      border: 2px dashed rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 50px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    .upload-area:hover, .upload-area.dragover {
+      border-color: rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.03);
+    }
+    .upload-area .icon { font-size: 48px; margin-bottom: 12px; opacity: 0.4; }
+    .upload-area p { color: rgba(255,255,255,0.5); }
+    .upload-area .hint { font-size: 0.8rem; color: rgba(255,255,255,0.2); margin-top: 8px; }
     input[type="file"] { display: none; }
-    .btn { background: #4361ee; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-size: 16px; margin-top: 15px; }
-    .btn:hover { background: #3a56d4; }
-    .btn:disabled { background: #ccc; cursor: not-allowed; }
-    .status { text-align: center; padding: 20px; }
-    .status-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-weight: 600; font-size: 14px; }
-    .status-pending { background: #fff3cd; color: #856404; }
-    .status-processing { background: #cce5ff; color: #004085; }
-    .status-completed { background: #d4edda; color: #155724; }
-    .status-failed { background: #f8d7da; color: #721c24; }
-    .spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid #ccc; border-top-color: #4361ee; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
+
+    .btn {
+      background: rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.4); border: none; padding: 14px 32px;
+      border-radius: 10px; cursor: pointer; font-size: 0.95rem;
+      font-weight: 600; margin-top: 20px; transition: all 0.3s;
+      box-shadow: none;
+    }
+    .btn:hover { transform: none; box-shadow: none; }
+    .btn:disabled { cursor: not-allowed; transform: none; }
+    .btn-ready {
+      background: #fff;
+      color: #000;
+      box-shadow: 0 2px 10px rgba(255,255,255,0.06);
+    }
+    .btn-ready:hover { transform: translateY(-1px); box-shadow: 0 2px 10px rgba(255,255,255,0.08); background: #e8e8e8; }
+
+    .upload-preview {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .upload-preview img {
+      max-height: 160px;
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.1);
+      object-fit: contain;
+    }
+    .upload-preview .preview-name {
+      font-size: 0.82rem;
+      color: rgba(255,255,255,0.5);
+    }
+    .upload-preview .preview-size {
+      font-size: 0.72rem;
+      color: rgba(255,255,255,0.25);
+    }
+
+    .file-name { text-align: center; margin-top: 12px; color: rgba(255,255,255,0.4); font-size: 0.85rem; }
+
+    .status-card { text-align: center; padding: 24px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 20px; border-radius: 24px; font-weight: 600; font-size: 0.85rem;
+      text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .badge-pending { background: rgba(251,191,36,0.12); color: #fbbf24; border: 1px solid rgba(251,191,36,0.25); }
+    .badge-processing { background: rgba(255,255,255,0.08); color: #aaa; border: 1px solid rgba(255,255,255,0.15); }
+    .badge-completed { background: rgba(52,211,153,0.12); color: #34d399; border: 1px solid rgba(52,211,153,0.25); }
+    .badge-failed { background: rgba(248,113,113,0.12); color: #f87171; border: 1px solid rgba(248,113,113,0.25); }
+
+    .spinner {
+      display: inline-block; width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.15); border-top-color: #fff;
+      border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-box {
+      background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.25);
+      color: #f87171; padding: 14px 18px; border-radius: 10px;
+      display: none; font-size: 0.9rem;
+    }
+
     .results { display: none; }
-    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px; }
-    .result-item { background: #f8f9fa; border-radius: 8px; padding: 15px; }
-    .result-item h4 { font-size: 13px; color: #666; text-transform: uppercase; margin-bottom: 8px; }
-    .result-item .value { font-size: 18px; font-weight: 600; }
-    .pass { color: #28a745; }
-    .fail { color: #dc3545; }
-    .warn { color: #ffc107; }
-    .full-width { grid-column: 1 / -1; }
-    .error-box { background: #f8d7da; color: #721c24; padding: 15px; border-radius: 8px; display: none; }
+
+    .confidence-banner {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 24px; border-radius: 12px; margin-bottom: 20px;
+    }
+    .confidence-banner.good { background: rgba(52,211,153,0.08); border: 1px solid rgba(52,211,153,0.15); }
+    .confidence-banner.moderate { background: rgba(251,191,36,0.08); border: 1px solid rgba(251,191,36,0.15); }
+    .confidence-banner.poor { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.15); }
+    .confidence-score { font-size: 2.5rem; font-weight: 700; }
+    .confidence-banner.good .confidence-score { color: #34d399; }
+    .confidence-banner.moderate .confidence-score { color: #fbbf24; }
+    .confidence-banner.poor .confidence-score { color: #f87171; }
+    .confidence-meta { text-align: right; }
+    .confidence-label { font-size: 0.8rem; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.5px; }
+    .confidence-quality { font-size: 1.1rem; font-weight: 600; margin-top: 2px; }
+    .confidence-note { font-size: 0.75rem; color: rgba(255,255,255,0.25); margin-top: 4px; max-width: 300px; }
+
+    .section-title {
+      font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1.5px;
+      color: rgba(255,255,255,0.25); margin-bottom: 14px; font-weight: 600;
+    }
+
+    .checks-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+
+    .check-card {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 12px; padding: 16px 18px;
+      transition: background 0.2s;
+    }
+    .check-card:hover { background: rgba(255,255,255,0.05); }
+    .check-card.full { grid-column: 1 / -1; }
+    .check-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .check-name { font-size: 0.8rem; color: rgba(255,255,255,0.4); font-weight: 500; }
+    .check-status {
+      font-size: 0.7rem; padding: 3px 10px; border-radius: 20px;
+      font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px;
+    }
+    .check-pass { background: rgba(52,211,153,0.12); color: #34d399; }
+    .check-fail { background: rgba(248,113,113,0.12); color: #f87171; }
+    .check-info { background: rgba(255,255,255,0.08); color: #aaa; }
+    .check-warn { background: rgba(251,191,36,0.12); color: #fbbf24; }
+    .check-value { font-size: 1.15rem; font-weight: 600; }
+    .check-detail { font-size: 0.78rem; color: rgba(255,255,255,0.25); margin-top: 4px; }
+
+    .deductions { margin-top: 16px; }
+    .deduction-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px; border-radius: 8px; margin-bottom: 6px;
+      background: rgba(255,255,255,0.02); font-size: 0.82rem; color: rgba(255,255,255,0.4);
+    }
+    .deduction-dot { width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; flex-shrink: 0; }
+
+    .ocr-text {
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 12px 16px;
+      font-size: 0.78rem; color: rgba(255,255,255,0.35); max-height: 120px;
+      overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+      font-family: 'Courier New', monospace; line-height: 1.5;
+    }
+
     .hidden { display: none; }
+    .text-center { text-align: center; }
+
+    @media (max-width: 600px) {
+      .checks-grid { grid-template-columns: 1fr; }
+      .confidence-banner { flex-direction: column; text-align: center; gap: 12px; }
+      .confidence-meta { text-align: center; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>Vehicle Image Analyzer</h1>
+  <div class="bg-orbs">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
 
-    <div class="card" id="upload-card">
-      <div class="upload-area" id="drop-zone" onclick="document.getElementById('file-input').click()">
-        <p>Drag & drop an image here, or click to select</p>
-        <p style="color:#999; margin-top:8px; font-size:14px;">JPEG, PNG, WebP — Max 10MB</p>
-        <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp">
-      </div>
-      <div style="text-align:center">
-        <button class="btn" id="upload-btn" disabled onclick="uploadFile()">Upload & Analyze</button>
-      </div>
-      <div id="file-name" style="text-align:center; margin-top:10px; color:#666;"></div>
+  <div class="container">
+    <div class="header">
+      <h1>Vehicle Image Analyzer</h1>
+      <p>Upload a vehicle image to detect quality issues, extract metadata, and validate plates</p>
     </div>
 
-    <div class="card status hidden" id="status-card">
-      <div class="status" id="status-content">
+    <div class="glass" id="upload-card">
+      <div class="upload-area" id="drop-zone">
+        <div class="upload-empty" id="upload-empty">
+          <div class="icon">+</div>
+          <p>Drag & drop an image here, or click to browse</p>
+          <div class="hint">JPEG, PNG, WebP — Max 10MB</div>
+        </div>
+        <div class="upload-preview" id="upload-preview">
+          <img id="preview-img" src="" alt="Preview">
+          <div class="preview-name" id="preview-name"></div>
+          <div class="preview-size" id="preview-size"></div>
+        </div>
+      </div>
+      <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp">
+      <div class="text-center">
+        <button class="btn" id="upload-btn" disabled onclick="uploadFile()">Upload & Analyze</button>
+      </div>
+      <div class="file-name" id="file-name"></div>
+    </div>
+
+    <div class="glass status-card hidden" id="status-card">
+      <div id="status-content">
         <span class="spinner"></span>
-        <span class="status-badge status-processing">processing</span>
+        <span class="badge badge-processing">Processing</span>
       </div>
     </div>
 
     <div class="error-box" id="error-box"></div>
 
-    <div class="card results" id="results-card">
-      <h3 style="margin-bottom:15px;">Analysis Results</h3>
-      <div class="result-grid" id="results-grid"></div>
+    <div class="results" id="results-card">
+      <div id="confidence-banner"></div>
+      <div id="checks-section"></div>
+      <div id="deductions-section"></div>
+      <div class="glass hidden" id="ocr-section">
+        <div class="section-title">OCR Extracted Text</div>
+        <div class="ocr-text" id="ocr-text"></div>
+      </div>
     </div>
   </div>
 
@@ -80,52 +261,57 @@
     const statusCard = document.getElementById('status-card');
     const statusContent = document.getElementById('status-content');
     const resultsCard = document.getElementById('results-card');
-    const resultsGrid = document.getElementById('results-grid');
     const errorBox = document.getElementById('error-box');
 
+    dropZone.addEventListener('click', () => fileInput.click());
     dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
     dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
     dropZone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropZone.classList.remove('dragover');
-      const file = e.dataTransfer.files[0];
-      if (file) selectFile(file);
+      e.preventDefault(); dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) selectFile(e.dataTransfer.files[0]);
     });
     fileInput.addEventListener('change', (e) => { if (e.target.files[0]) selectFile(e.target.files[0]); });
 
     function selectFile(file) {
       selectedFile = file;
-      fileName.textContent = file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)';
+      fileName.textContent = '';
+      document.getElementById('upload-empty').style.display = 'none';
+      const preview = document.getElementById('upload-preview');
+      preview.style.display = 'flex';
+      document.getElementById('preview-img').src = URL.createObjectURL(file);
+      document.getElementById('preview-name').textContent = file.name;
+      document.getElementById('preview-size').textContent = (file.size / 1024).toFixed(1) + ' KB';
       uploadBtn.disabled = false;
+      uploadBtn.classList.add('btn-ready');
     }
 
     async function uploadFile() {
       if (!selectedFile) return;
       uploadBtn.disabled = true;
+      uploadBtn.classList.remove('btn-ready');
       dropZone.style.opacity = '0.5';
-
       const formData = new FormData();
       formData.append('image', selectedFile);
 
       try {
         const res = await fetch('/api/upload', { method: 'POST', body: formData });
         const data = await res.json();
-
         if (!res.ok) {
           errorBox.textContent = data.error || 'Upload failed';
           errorBox.style.display = 'block';
           uploadBtn.disabled = false;
+          uploadBtn.classList.add('btn-ready');
           dropZone.style.opacity = '1';
           return;
         }
-
         statusCard.classList.remove('hidden');
-        statusContent.innerHTML = '<span class="spinner"></span> <span class="status-badge status-pending">pending</span>';
+        statusContent.innerHTML = '<span class="spinner"></span> <span class="badge badge-pending">Pending</span>';
         pollStatus(data.processingId);
       } catch (err) {
         errorBox.textContent = 'Network error: ' + err.message;
         errorBox.style.display = 'block';
         uploadBtn.disabled = false;
+        uploadBtn.classList.add('btn-ready');
         dropZone.style.opacity = '1';
       }
     }
@@ -135,23 +321,21 @@
         try {
           const res = await fetch('/api/status/' + processingId);
           const data = await res.json();
-
           if (data.status === 'completed') {
             clearInterval(pollingInterval);
-            statusContent.innerHTML = '<span class="status-badge status-completed">completed</span>';
+            statusContent.innerHTML = '<span class="badge badge-completed">Completed</span>';
             fetchResults(processingId);
           } else if (data.status === 'failed') {
             clearInterval(pollingInterval);
-            statusContent.innerHTML = '<span class="status-badge status-failed">failed</span>';
+            statusContent.innerHTML = '<span class="badge badge-failed">Failed</span>';
             fetchErrors(processingId);
           } else {
-            const label = data.status === 'processing' ? 'processing' : 'pending';
-            const cls = data.status === 'processing' ? 'status-processing' : 'status-pending';
-            statusContent.innerHTML = '<span class="spinner"></span> <span class="status-badge ' + cls + '">' + label + '</span>';
+            const cls = data.status === 'processing' ? 'badge-processing' : 'badge-pending';
+            statusContent.innerHTML = '<span class="spinner"></span> <span class="badge ' + cls + '">' + data.status + '</span>';
           }
         } catch (err) {
           clearInterval(pollingInterval);
-          statusContent.innerHTML = '<span class="status-badge status-failed">error polling</span>';
+          statusContent.innerHTML = '<span class="badge badge-failed">Error</span>';
         }
       }, 1500);
     }
@@ -183,30 +367,90 @@
     function renderResults(data) {
       resultsCard.style.display = 'block';
       const a = data.analysis;
-      let html = '';
+      const conf = a.confidenceDetails || {};
 
-      html += item('Blur Detection', a.blur ? (a.blur.pass ? 'PASS' : 'FAIL') : 'N/A', a.blur?.pass);
-      html += item('Score', a.blur?.score ?? 'N/A', null);
-      html += item('Brightness', a.brightness ? (a.brightness.tooDark ? 'Too Dark' : a.brightness.tooBright ? 'Too Bright' : 'Normal') : 'N/A', a.brightness ? !(a.brightness.tooDark || a.brightness.tooBright) : null);
-      html += item('Score', a.brightness?.score ?? 'N/A', null);
-      html += item('Dimensions', a.dimensions ? a.dimensions.width + 'x' + a.dimensions.height : 'N/A', a.dimensions?.pass);
-      html += item('Vehicle Number', a.vehicleNumber || 'Not found', a.vehicleNumberValid);
-      html += item('OCR Text', a.ocrText ? a.ocrText.substring(0, 100) + (a.ocrText.length > 100 ? '...' : '') : 'None', null, true);
-      html += item('Screenshot', a.screenshot ? (a.screenshot.isScreenshot ? 'DETECTED' : 'Not detected') : 'N/A', a.screenshot ? !a.screenshot.isScreenshot : null);
-      html += item('Screenshot Score', a.screenshot?.score ?? 'N/A', null);
-      html += item('Metadata', a.metadata ? (a.metadata.camera || a.metadata.software || a.metadata.format || 'N/A') : 'N/A', null, true);
-      html += item('EXIF Data', a.metadata ? (a.metadata.hasExif ? 'Present' : 'Missing') : 'N/A', null);
-      html += item('GPS Data', a.metadata ? (a.metadata.gps ? 'Present' : 'Missing') : 'N/A', null);
+      // Confidence Banner
+      const q = conf.quality || 'good';
+      document.getElementById('confidence-banner').innerHTML =
+        '<div class="confidence-banner ' + q + '">' +
+          '<div><div class="confidence-score">' + (a.confidence ?? 'N/A') + '<span style="font-size:1rem;opacity:0.5">/100</span></div></div>' +
+          '<div class="confidence-meta">' +
+            '<div class="confidence-label">Image Quality</div>' +
+            '<div class="confidence-quality" style="text-transform:capitalize">' + (q || 'N/A') + '</div>' +
+            '<div class="confidence-note">Overall score after deductions for blur, brightness, duplicates, tampering, etc.</div>' +
+          '</div>' +
+        '</div>';
 
-      resultsGrid.innerHTML = html;
+      // Checks Grid
+      let checks = '';
+      checks += card('Blur Detection', a.blur ? (a.blur.pass ? 'Sharp' : 'Blurry') : 'N/A', a.blur?.pass ? 'pass' : 'fail', 'Score: ' + (a.blur?.score ?? 'N/A') + ' / Threshold: ' + (a.blur?.threshold ?? 100));
+      checks += card('Brightness', a.brightness ? (a.brightness.tooDark ? 'Too Dark' : a.brightness.tooBright ? 'Too Bright' : 'Normal') : 'N/A', a.brightness ? (!(a.brightness.tooDark || a.brightness.tooBright) ? 'pass' : 'fail') : 'info', 'Score: ' + (a.brightness?.score ?? 'N/A') + ' (50-200 is healthy)');
+      checks += card('Dimensions', a.dimensions ? a.dimensions.width + ' x ' + a.dimensions.height : 'N/A', a.dimensions?.pass ? 'pass' : 'fail', a.dimensions?.pass ? 'Meets minimum 800x600' : 'Below minimum 800x600');
+      checks += card('Vehicle Plate', a.vehicleNumber || 'Not detected', a.vehicleNumberValid ? 'pass' : 'warn', a.vehicleNumberValid ? 'Valid Indian plate format' : (a.vehicleNumber ? 'Does not match Indian state codes' : 'No plate found in OCR'));
+      checks += card('Duplicate', a.duplicate ? (a.duplicate.isDuplicate ? 'Duplicate' : 'Unique') : 'N/A', a.duplicate?.isDuplicate ? 'fail' : 'pass', a.duplicate?.isDuplicate ? 'Similarity: ' + a.duplicate.similarity + '% — originally uploaded as ' + (a.duplicate.duplicateOf?.substring(0,8) + '...') : 'No matching images found');
+      checks += card('Screenshot', a.screenshot ? (a.screenshot.isScreenshot ? 'Detected' : 'Not detected') : 'N/A', a.screenshot?.isScreenshot ? 'fail' : 'pass', 'Score: ' + (a.screenshot?.score ?? 'N/A') + ' / 100');
+      checks += card('Tampering', a.tampering ? (a.tampering.isTampered ? 'Suspected' : 'Clean') : 'N/A', a.tampering?.isTampered ? 'fail' : 'pass', 'Score: ' + (a.tamperingScore ?? 'N/A') + ' / 100', true);
+
+      if (a.metadata) {
+        let metaDetail = [];
+        if (a.metadata.format) metaDetail.push('Format: ' + a.metadata.format.toUpperCase());
+        if (a.metadata.camera) metaDetail.push('Camera: ' + a.metadata.camera);
+        if (a.metadata.software) metaDetail.push('Software: ' + a.metadata.software);
+        if (a.metadata.gps) metaDetail.push('GPS: ' + (a.metadata.gpsCoordinates ? a.metadata.gpsCoordinates.lat + ', ' + a.metadata.gpsCoordinates.lng : 'Present'));
+        else metaDetail.push('GPS: Not found');
+        if (a.metadata.location) metaDetail.push('Location: ' + a.metadata.location.short);
+        checks += card('Metadata', metaDetail.join(' | '), 'info', 'EXIF: ' + (a.metadata.hasExif ? 'Present' : 'Missing') + ' | DPI: ' + (a.metadata.density ?? 'N/A'), true);
+      }
+
+      document.getElementById('checks-section').innerHTML = '<div class="glass"><div class="section-title">Analysis Checks</div><div class="checks-grid">' + checks + '</div></div>';
+
+      // Deductions
+      const deductions = conf.deductions || [];
+      if (deductions.length > 0) {
+        let dhtml = '';
+        deductions.forEach(d => { dhtml += '<div class="deduction-item"><span class="deduction-dot"></span>' + d + '</div>'; });
+        document.getElementById('deductions-section').innerHTML = '<div class="glass"><div class="section-title">Score Deductions</div>' + dhtml + '</div>';
+      } else {
+        document.getElementById('deductions-section').innerHTML = '';
+      }
+
+      // OCR Text
+      if (a.ocrText && a.ocrText.length > 5) {
+        document.getElementById('ocr-section').classList.remove('hidden');
+        document.getElementById('ocr-text').textContent = a.ocrText;
+      }
     }
 
-    function item(label, value, passed, fullWidth) {
-      const cls = fullWidth ? 'result-item full-width' : 'result-item';
-      let valClass = '';
-      if (passed === true) valClass = 'pass';
-      else if (passed === false) valClass = 'fail';
-      return '<div class="' + cls + '"><h4>' + label + '</h4><div class="value ' + valClass + '">' + value + '</div></div>';
+    function card(name, value, status, detail, full) {
+      const cls = full ? 'check-card full' : 'check-card';
+      const badgeCls = status === 'pass' ? 'check-pass' : status === 'fail' ? 'check-fail' : status === 'warn' ? 'check-warn' : 'check-info';
+      const label = status === 'pass' ? 'PASS' : status === 'fail' ? 'FLAG' : status === 'warn' ? 'WARN' : 'INFO';
+      return '<div class="' + cls + '">' +
+        '<div class="check-header"><span class="check-name">' + name + '</span><span class="check-status ' + badgeCls + '">' + label + '</span></div>' +
+        '<div class="check-value">' + value + '</div>' +
+        (detail ? '<div class="check-detail">' + detail + '</div>' : '') +
+      '</div>';
+    }
+
+    function resetForm() {
+      selectedFile = null;
+      fileInput.value = '';
+      fileName.textContent = '';
+      uploadBtn.disabled = true;
+      uploadBtn.classList.remove('btn-ready');
+      document.getElementById('upload-empty').style.display = '';
+      const preview = document.getElementById('upload-preview');
+      preview.style.display = 'none';
+      document.getElementById('preview-img').src = '';
+      dropZone.style.opacity = '1';
+      statusCard.classList.add('hidden');
+      resultsCard.style.display = 'none';
+      document.getElementById('confidence-banner').innerHTML = '';
+      document.getElementById('checks-section').innerHTML = '';
+      document.getElementById('deductions-section').innerHTML = '';
+      document.getElementById('ocr-section').classList.add('hidden');
+      document.getElementById('ocr-text').textContent = '';
+      errorBox.style.display = 'none';
     }
   </script>
 </body>

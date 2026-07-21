@@ -18,10 +18,13 @@ async function processJob(job) {
   image.status = 'processing';
   await image.save();
 
-  const analysis = await analyzeImage(image.path);
+  const analysis = await analyzeImage(image.path, image.processingId);
 
   image.status = 'completed';
   image.analysis = analysis;
+  if (analysis.duplicate?.phash) {
+    image.phash = analysis.duplicate.phash;
+  }
   await image.save();
 
   const duration = Date.now() - startTime;

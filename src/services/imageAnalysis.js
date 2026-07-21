@@ -1,12 +1,23 @@
 const sharp = require('sharp');
 const Tesseract = require('tesseract.js');
+const imghash = require('imghash');
+const Image = require('../models/Image');
 const logger = require('../utils/logger');
 
 const BLUR_THRESHOLD = 100;
 const BRIGHTNESS_MIN = 50;
 const BRIGHTNESS_MAX = 200;
 
-const INDIAN_PLATE_PATTERN = /[A-Z]{2}[0-9]{1,2}[A-Z]{1,2}[0-9]{3,4}/;
+const INDIAN_STATE_CODES = new Set([
+  'AP','AR','AS','BR','CG','GA','GJ','HR','HP','JH','KA','KL',
+  'MP','MH','MN','ML','MZ','NL','OD','PB','RJ','SK','TN','TS',
+  'TR','UP','UK','WB','AN','CH','DD','DL','JK','LA','LD','PY',
+]);
+
+const INDIAN_PLATE_PATTERN = /[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}/;
+
+const GPS_IN_OCR = /(?:Lat|Latitude|lat)[:\s]*([+-]?\d+\.?\d*)\s*[|,;\s]+\s*(?:Long|Longitude|Lng|long)[:\s]*([+-]?\d+\.?\d*)/i;
+const GPS_FALLBACK = /(\d{1,3}\.\d{4,})\s*[|,;\s]+\s*(?:Long|Lng)[:\s]*([+-]?\d{1,3}\.\d{4,})/i;
 
 const COMMON_SCREENSHOT_DIMS = [
   { width: 1920, height: 1080 },
@@ -18,6 +29,30 @@ const COMMON_SCREENSHOT_DIMS = [
   { width: 1280, height: 800 },
   { width: 1024, height: 768 },
 ];
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'VehicleImageAnalyzer/1.0' },
+    });
+    const data = await res.json();
+    if (data && data.display_name) {
+      const parts = data.display_name.split(', ');
+      return {
+        display: data.display_name,
+        short: parts.slice(0, 4).join(', '),
+        city: data.address?.city || data.address?.town || data.address?.village || data.address?.county || null,
+        state: data.address?.state || null,
+        country: data.address?.country || null,
+      };
+    }
+    return null;
+  } catch (err) {
+    logger.warn('Reverse geocoding failed', { error: err.message });
+    return null;
+  }
+}
 
 async function getDimensions(filePath) {
   const metadata = await sharp(filePath).metadata();
@@ -63,13 +98,22 @@ async function checkBrightness(filePath) {
 }
 
 async function extractText(filePath) {
-  const { data } = await Tesseract.recognize(filePath, 'eng', {
-    logger: (info) => {
-      if (info.status === 'recognizing text') {
-        logger.debug('OCR progress', { progress: info.progress });
-      }
-    },
+  const preprocessed = filePath.replace(/(\.\w+)$/, '_preprocessed.png');
+
+  await sharp(filePath)
+    .resize({ width: 1200, kernel: 'lanczos3' })
+    .greyscale()
+    .normalize()
+    .sharpen({ sigma: 1 })
+    .png()
+    .toFile(preprocessed);
+
+  const { data } = await Tesseract.recognize(preprocessed, 'eng', {
+    config: { psm: 6 },
   });
+
+  const fs = require('fs');
+  fs.unlink(preprocessed, () => {});
 
   return data.text.trim();
 }
@@ -79,11 +123,40 @@ function validateVehicleNumber(text) {
     return { vehicleNumber: null, valid: false };
   }
 
-  const cleaned = text.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-  const match = cleaned.match(INDIAN_PLATE_PATTERN);
+  const candidates = [];
 
-  if (match) {
-    return { vehicleNumber: match[0], valid: true };
+  const allCleaned = text.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const globalMatch = allCleaned.match(INDIAN_PLATE_PATTERN);
+  if (globalMatch) {
+    candidates.push(globalMatch[0]);
+  }
+
+  const lines = text.split(/\n/).map((l) => l.replace(/[^A-Za-z0-9 ]/g, '').trim()).filter(Boolean);
+  for (const line of lines) {
+    const words = line.split(/\s+/);
+    for (const word of words) {
+      const cleaned = word.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const match = cleaned.match(INDIAN_PLATE_PATTERN);
+      if (match) {
+        candidates.push(match[0]);
+      }
+    }
+    const lineCleaned = line.replace(/\s+/g, '').toUpperCase();
+    const lineMatch = lineCleaned.match(INDIAN_PLATE_PATTERN);
+    if (lineMatch) {
+      candidates.push(lineMatch[0]);
+    }
+  }
+
+  for (const candidate of candidates) {
+    const stateCode = candidate.substring(0, 2);
+    if (INDIAN_STATE_CODES.has(stateCode)) {
+      return { vehicleNumber: candidate, valid: true };
+    }
+  }
+
+  if (candidates.length > 0) {
+    return { vehicleNumber: candidates[0], valid: false };
   }
 
   return { vehicleNumber: null, valid: false };
@@ -167,17 +240,149 @@ async function detectScreenshot(filePath, metadata) {
   };
 }
 
-async function analyzeImage(filePath) {
+function hammingDistance(hash1, hash2) {
+  const h1 = BigInt('0x' + hash1);
+  const h2 = BigInt('0x' + hash2);
+  let xor = h1 ^ h2;
+  let count = 0;
+  while (xor > 0n) {
+    count += Number(xor & 1n);
+    xor >>= 1n;
+  }
+  return count;
+}
+
+async function detectDuplicate(filePath, currentProcessingId) {
+  try {
+    const hash = await imghash.hash(filePath, 16, 'hex');
+
+    const existingImages = await Image.find(
+      { phash: { $ne: null }, status: 'completed' },
+      'processingId phash originalFilename'
+    ).lean();
+
+    let duplicateOf = null;
+    let similarity = 0;
+
+    for (const img of existingImages) {
+      if (img.processingId === currentProcessingId) continue;
+      if (!img.phash) continue;
+
+      const distance = hammingDistance(hash, img.phash);
+      const sim = Math.round(((64 - distance) / 64) * 100);
+
+      if (sim > 85 && sim > similarity) {
+        similarity = sim;
+        duplicateOf = img.processingId;
+      }
+    }
+
+    return {
+      phash: hash,
+      isDuplicate: !!duplicateOf,
+      duplicateOf,
+      similarity,
+    };
+  } catch (err) {
+    logger.error('Duplicate detection failed', { error: err.message });
+    return { phash: null, isDuplicate: false, duplicateOf: null, similarity: 0 };
+  }
+}
+
+function detectTampering(metadata) {
+  const signals = [];
+  let score = 0;
+
+  if (metadata.software) {
+    signals.push(`Editing software detected: ${metadata.software}`);
+    score += 40;
+  }
+
+  if (!metadata.hasExif) {
+    signals.push('EXIF data missing — possible metadata stripping');
+    score += 15;
+  }
+
+  if (metadata.density && metadata.density !== 72 && metadata.density !== 96) {
+    signals.push(`Unusual DPI: ${metadata.density}`);
+    score += 10;
+  }
+
+  if (metadata.hasAlpha && metadata.format === 'jpeg') {
+    signals.push('JPEG with alpha channel (unusual)');
+    score += 15;
+  }
+
+  if (metadata.orientation && metadata.orientation !== 1) {
+    signals.push(`Orientation rotated: ${metadata.orientation}`);
+    score += 5;
+  }
+
+  return {
+    score: Math.min(score, 100),
+    isTampered: score >= 30,
+    signals,
+  };
+}
+
+function calculateConfidence(results) {
+  let score = 100;
+  const deductions = [];
+
+  if (results.blur && !results.blur.pass) {
+    score -= 20;
+    deductions.push('blurry image (-20)');
+  }
+
+  if (results.brightness && (results.brightness.tooDark || results.brightness.tooBright)) {
+    score -= 15;
+    deductions.push('poor brightness (-15)');
+  }
+
+  if (results.dimensions && !results.dimensions.pass) {
+    score -= 10;
+    deductions.push('low resolution (-10)');
+  }
+
+  if (results.screenshot && results.screenshot.isScreenshot) {
+    score -= 25;
+    deductions.push('screenshot detected (-25)');
+  }
+
+  if (results.duplicate && results.duplicate.isDuplicate) {
+    score -= 30;
+    deductions.push('duplicate image (-30)');
+  }
+
+  if (results.tampering && results.tampering.isTampered) {
+    score -= 20;
+    deductions.push('tampering detected (-20)');
+  }
+
+  if (results.vehicleNumber && !results.vehicleNumberValid) {
+    score -= 5;
+    deductions.push('invalid plate format (-5)');
+  }
+
+  return {
+    score: Math.max(score, 0),
+    deductions,
+    quality: score >= 80 ? 'good' : score >= 50 ? 'moderate' : 'poor',
+  };
+}
+
+async function analyzeImage(filePath, processingId) {
   logger.info('Starting image analysis', { filePath });
 
   const metadata = await extractMetadata(filePath);
 
-  const [dimResult, blurResult, brightResult, ocrResult, screenshotResult] = await Promise.allSettled([
+  const [dimResult, blurResult, brightResult, ocrResult, screenshotResult, duplicateResult] = await Promise.allSettled([
     getDimensions(filePath),
     detectBlur(filePath),
     checkBrightness(filePath),
     extractText(filePath),
     detectScreenshot(filePath, metadata),
+    detectDuplicate(filePath, processingId),
   ]);
 
   const dimensions = dimResult.status === 'fulfilled' ? dimResult.value : null;
@@ -185,26 +390,42 @@ async function analyzeImage(filePath) {
   const brightness = brightResult.status === 'fulfilled' ? brightResult.value : null;
   const ocrText = ocrResult.status === 'fulfilled' ? ocrResult.value : null;
   const screenshot = screenshotResult.status === 'fulfilled' ? screenshotResult.value : null;
+  const duplicate = duplicateResult.status === 'fulfilled' ? duplicateResult.value : null;
 
-  if (dimResult.status === 'rejected') {
-    logger.error('Dimensions check failed', { error: dimResult.reason.message });
-  }
-  if (blurResult.status === 'rejected') {
-    logger.error('Blur detection failed', { error: blurResult.reason.message });
-  }
-  if (brightResult.status === 'rejected') {
-    logger.error('Brightness check failed', { error: brightResult.reason.message });
-  }
-  if (ocrResult.status === 'rejected') {
-    logger.error('OCR extraction failed', { error: ocrResult.reason.message });
-  }
-  if (screenshotResult.status === 'rejected') {
-    logger.error('Screenshot detection failed', { error: screenshotResult.reason.message });
-  }
+  [dimResult, blurResult, brightResult, ocrResult, screenshotResult, duplicateResult]
+    .filter((r) => r.status === 'rejected')
+    .forEach((r, i) => {
+      const names = ['dimensions', 'blur', 'brightness', 'ocr', 'screenshot', 'duplicate'];
+      logger.error(`${names[i]} check failed`, { error: r.reason.message });
+    });
 
   const { vehicleNumber, valid } = validateVehicleNumber(ocrText);
 
-  return {
+  let gpsFromOcr = null;
+  if (ocrText) {
+    let gpsMatch = ocrText.match(GPS_IN_OCR);
+    if (!gpsMatch) {
+      gpsMatch = ocrText.match(GPS_FALLBACK);
+    }
+    if (gpsMatch) {
+      gpsFromOcr = { lat: parseFloat(gpsMatch[1]), lng: parseFloat(gpsMatch[2]) };
+    }
+  }
+
+  const finalMetadata = {
+    ...metadata,
+    gps: metadata.gps || !!gpsFromOcr,
+    gpsCoordinates: gpsFromOcr,
+    location: null,
+  };
+
+  if (gpsFromOcr) {
+    finalMetadata.location = await reverseGeocode(gpsFromOcr.lat, gpsFromOcr.lng);
+  }
+
+  const tampering = detectTampering(finalMetadata);
+
+  const analysisResults = {
     blur,
     brightness,
     dimensions: dimensions
@@ -213,10 +434,27 @@ async function analyzeImage(filePath) {
     ocrText,
     vehicleNumber,
     vehicleNumberValid: valid,
-    metadata,
+    metadata: finalMetadata,
     screenshot,
-    tamperingScore: null,
-    confidence: null,
+    duplicate,
+    tampering,
+  };
+
+  const confidence = calculateConfidence({
+    blur,
+    brightness,
+    dimensions: analysisResults.dimensions,
+    screenshot,
+    duplicate,
+    tampering,
+    vehicleNumberValid: valid,
+  });
+
+  return {
+    ...analysisResults,
+    tamperingScore: tampering.score,
+    confidence: confidence.score,
+    confidenceDetails: confidence,
   };
 }
 
