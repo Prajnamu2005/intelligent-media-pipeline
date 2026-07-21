@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const config = require('./config');
 const logger = require('./utils/logger');
 
@@ -8,6 +9,8 @@ const statusRoutes = require('./routes/statusRoutes');
 const app = express();
 
 app.use(express.json());
+
+app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/health', (_, res) => res.json({ status: 'ok' }));
 

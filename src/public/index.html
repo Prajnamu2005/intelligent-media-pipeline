@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vehicle Image Analyzer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; }
+    .container { max-width: 800px; margin: 40px auto; padding: 0 20px; }
+    h1 { text-align: center; margin-bottom: 30px; color: #1a1a2e; }
+    .card { background: #fff; border-radius: 12px; padding: 30px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .upload-area { border: 2px dashed #ccc; border-radius: 12px; padding: 40px; text-align: center; cursor: pointer; transition: border-color 0.2s; }
+    .upload-area:hover { border-color: #4361ee; }
+    .upload-area.dragover { border-color: #4361ee; background: #f0f4ff; }
+    input[type="file"] { display: none; }
+    .btn { background: #4361ee; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-size: 16px; margin-top: 15px; }
+    .btn:hover { background: #3a56d4; }
+    .btn:disabled { background: #ccc; cursor: not-allowed; }
+    .status { text-align: center; padding: 20px; }
+    .status-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-weight: 600; font-size: 14px; }
+    .status-pending { background: #fff3cd; color: #856404; }
+    .status-processing { background: #cce5ff; color: #004085; }
+    .status-completed { background: #d4edda; color: #155724; }
+    .status-failed { background: #f8d7da; color: #721c24; }
+    .spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid #ccc; border-top-color: #4361ee; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .results { display: none; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px; }
+    .result-item { background: #f8f9fa; border-radius: 8px; padding: 15px; }
+    .result-item h4 { font-size: 13px; color: #666; text-transform: uppercase; margin-bottom: 8px; }
+    .result-item .value { font-size: 18px; font-weight: 600; }
+    .pass { color: #28a745; }
+    .fail { color: #dc3545; }
+    .warn { color: #ffc107; }
+    .full-width { grid-column: 1 / -1; }
+    .error-box { background: #f8d7da; color: #721c24; padding: 15px; border-radius: 8px; display: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Vehicle Image Analyzer</h1>
+
+    <div class="card" id="upload-card">
+      <div class="upload-area" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <p>Drag & drop an image here, or click to select</p>
+        <p style="color:#999; margin-top:8px; font-size:14px;">JPEG, PNG, WebP — Max 10MB</p>
+        <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp">
+      </div>
+      <div style="text-align:center">
+        <button class="btn" id="upload-btn" disabled onclick="uploadFile()">Upload & Analyze</button>
+      </div>
+      <div id="file-name" style="text-align:center; margin-top:10px; color:#666;"></div>
+    </div>
+
+    <div class="card status hidden" id="status-card">
+      <div class="status" id="status-content">
+        <span class="spinner"></span>
+        <span class="status-badge status-processing">processing</span>
+      </div>
+    </div>
+
+    <div class="error-box" id="error-box"></div>
+
+    <div class="card results" id="results-card">
+      <h3 style="margin-bottom:15px;">Analysis Results</h3>
+      <div class="result-grid" id="results-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    let selectedFile = null;
+    let pollingInterval = null;
+
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const uploadBtn = document.getElementById('upload-btn');
+    const fileName = document.getElementById('file-name');
+    const statusCard = document.getElementById('status-card');
+    const statusContent = document.getElementById('status-content');
+    const resultsCard = document.getElementById('results-card');
+    const resultsGrid = document.getElementById('results-grid');
+    const errorBox = document.getElementById('error-box');
+
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file) selectFile(file);
+    });
+    fileInput.addEventListener('change', (e) => { if (e.target.files[0]) selectFile(e.target.files[0]); });
+
+    function selectFile(file) {
+      selectedFile = file;
+      fileName.textContent = file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)';
+      uploadBtn.disabled = false;
+    }
+
+    async function uploadFile() {
+      if (!selectedFile) return;
+      uploadBtn.disabled = true;
+      dropZone.style.opacity = '0.5';
+
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorBox.textContent = data.error || 'Upload failed';
+          errorBox.style.display = 'block';
+          uploadBtn.disabled = false;
+          dropZone.style.opacity = '1';
+          return;
+        }
+
+        statusCard.classList.remove('hidden');
+        statusContent.innerHTML = '<span class="spinner"></span> <span class="status-badge status-pending">pending</span>';
+        pollStatus(data.processingId);
+      } catch (err) {
+        errorBox.textContent = 'Network error: ' + err.message;
+        errorBox.style.display = 'block';
+        uploadBtn.disabled = false;
+        dropZone.style.opacity = '1';
+      }
+    }
+
+    function pollStatus(processingId) {
+      pollingInterval = setInterval(async () => {
+        try {
+          const res = await fetch('/api/status/' + processingId);
+          const data = await res.json();
+
+          if (data.status === 'completed') {
+            clearInterval(pollingInterval);
+            statusContent.innerHTML = '<span class="status-badge status-completed">completed</span>';
+            fetchResults(processingId);
+          } else if (data.status === 'failed') {
+            clearInterval(pollingInterval);
+            statusContent.innerHTML = '<span class="status-badge status-failed">failed</span>';
+            fetchErrors(processingId);
+          } else {
+            const label = data.status === 'processing' ? 'processing' : 'pending';
+            const cls = data.status === 'processing' ? 'status-processing' : 'status-pending';
+            statusContent.innerHTML = '<span class="spinner"></span> <span class="status-badge ' + cls + '">' + label + '</span>';
+          }
+        } catch (err) {
+          clearInterval(pollingInterval);
+          statusContent.innerHTML = '<span class="status-badge status-failed">error polling</span>';
+        }
+      }, 1500);
+    }
+
+    async function fetchResults(processingId) {
+      try {
+        const res = await fetch('/api/results/' + processingId);
+        const data = await res.json();
+        if (!res.ok) { errorBox.textContent = data.error; errorBox.style.display = 'block'; return; }
+        renderResults(data);
+      } catch (err) {
+        errorBox.textContent = 'Failed to fetch results';
+        errorBox.style.display = 'block';
+      }
+    }
+
+    async function fetchErrors(processingId) {
+      try {
+        const res = await fetch('/api/results/' + processingId + '/errors');
+        const data = await res.json();
+        errorBox.textContent = 'Processing failed: ' + (data.failureReason || 'Unknown error');
+        errorBox.style.display = 'block';
+      } catch (err) {
+        errorBox.textContent = 'Failed to fetch error details';
+        errorBox.style.display = 'block';
+      }
+    }
+
+    function renderResults(data) {
+      resultsCard.style.display = 'block';
+      const a = data.analysis;
+      let html = '';
+
+      html += item('Blur Detection', a.blur ? (a.blur.pass ? 'PASS' : 'FAIL') : 'N/A', a.blur?.pass);
+      html += item('Score', a.blur?.score ?? 'N/A', null);
+      html += item('Brightness', a.brightness ? (a.brightness.tooDark ? 'Too Dark' : a.brightness.tooBright ? 'Too Bright' : 'Normal') : 'N/A', a.brightness ? !(a.brightness.tooDark || a.brightness.tooBright) : null);
+      html += item('Score', a.brightness?.score ?? 'N/A', null);
+      html += item('Dimensions', a.dimensions ? a.dimensions.width + 'x' + a.dimensions.height : 'N/A', a.dimensions?.pass);
+      html += item('Vehicle Number', a.vehicleNumber || 'Not found', a.vehicleNumberValid);
+      html += item('OCR Text', a.ocrText ? a.ocrText.substring(0, 100) + (a.ocrText.length > 100 ? '...' : '') : 'None', null, true);
+      html += item('Screenshot', a.screenshot ? (a.screenshot.isScreenshot ? 'DETECTED' : 'Not detected') : 'N/A', a.screenshot ? !a.screenshot.isScreenshot : null);
+      html += item('Screenshot Score', a.screenshot?.score ?? 'N/A', null);
+      html += item('Metadata', a.metadata ? (a.metadata.camera || a.metadata.software || a.metadata.format || 'N/A') : 'N/A', null, true);
+      html += item('EXIF Data', a.metadata ? (a.metadata.hasExif ? 'Present' : 'Missing') : 'N/A', null);
+      html += item('GPS Data', a.metadata ? (a.metadata.gps ? 'Present' : 'Missing') : 'N/A', null);
+
+      resultsGrid.innerHTML = html;
+    }
+
+    function item(label, value, passed, fullWidth) {
+      const cls = fullWidth ? 'result-item full-width' : 'result-item';
+      let valClass = '';
+      if (passed === true) valClass = 'pass';
+      else if (passed === false) valClass = 'fail';
+      return '<div class="' + cls + '"><h4>' + label + '</h4><div class="value ' + valClass + '">' + value + '</div></div>';
+    }
+  </script>
+</body>
+</html>

@@ -19,6 +19,21 @@ const analysisSchema = new mongoose.Schema({
   ocrText: { type: String, default: null },
   vehicleNumber: { type: String, default: null },
   vehicleNumberValid: { type: Boolean, default: null },
+  metadata: {
+    format: { type: String, default: null },
+    hasExif: { type: Boolean, default: null },
+    camera: { type: String, default: null },
+    software: { type: String, default: null },
+    gps: { type: Boolean, default: null },
+    orientation: { type: Number, default: null },
+    density: { type: Number, default: null },
+    hasAlpha: { type: Boolean, default: null },
+  },
+  screenshot: {
+    score: { type: Number, default: null },
+    isScreenshot: { type: Boolean, default: null },
+    reasons: { type: mongoose.Schema.Types.Mixed, default: null },
+  },
   tamperingScore: { type: Number, default: null },
   confidence: { type: Number, default: null },
 }, { _id: false });
