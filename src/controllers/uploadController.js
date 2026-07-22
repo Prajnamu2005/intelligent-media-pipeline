@@ -59,11 +59,12 @@ async function uploadImage(req, res, next) {
       });
     }
 
-    if (!queued) {
+    if (queued) {
+      image.status = 'pending';
+      await image.save();
+    } else {
       image.status = 'processing';
       await image.save();
-      processInline(file, processingId);
-    } else {
       processInline(file, processingId);
     }
 
