@@ -2,7 +2,7 @@
 
 A Node.js backend for uploading vehicle images, processing them asynchronously, and extracting analysis results including blur detection, brightness analysis, OCR, screenshot detection, metadata extraction, and dimension validation.
 
-**Live API:** [Deployed on Render](#) *(add link after deployment)*
+**Live API:** <a href="https://intelligent-media-pipeline.onrender.com/">Intelligent Media Processing Pipeline</a>
 
 ## Architecture
 
