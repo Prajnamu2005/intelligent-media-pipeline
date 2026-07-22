@@ -1,17 +1,21 @@
 {
-  "processingId": "7071de3f-6882-41b3-bea3-95f26c956431",
+  "processingId": "2d1d62ea-c135-4195-8a5a-b3eb4c9b30b1",
   "originalFilename": "image_2.jpeg",
+  "mimeType": "image/jpeg",
+  "size": 409742,
   "status": "completed",
   "analysis": {
     "blur": { "score": 603.5, "threshold": 100, "pass": true },
     "brightness": { "score": 125, "tooDark": false, "tooBright": false },
     "dimensions": { "width": 960, "height": 1280, "pass": true },
-    "metadata": { "format": "jpeg", "hasExif": false, "camera": null, "software": null, "gps": true, "gpsCoordinates": { "lat": 13.1050115, "lng": 80.2514811 }, "density": 72, "location": { "short": "Perambur, Chennai Corporation, Chennai, Tamil Nadu, India" } },
-    "screenshot": { "score": 10, "isScreenshot": false },
+    "metadata": { "format": "jpeg", "hasExif": false, "camera": null, "software": null, "gps": true, "gpsCoordinates": { "lat": 13.1050115, "lng": 80.2514811 }, "orientation": null, "density": 72, "hasAlpha": false, "location": { "short": "Perambur, Chennai Corporation, Chennai, Tamil Nadu, India" } },
+    "screenshot": { "score": 10, "isScreenshot": false, "reasons": { "commonDimensions": false, "desktopAspectRatio": false, "editingSoftwareDetected": false, "noGpsData": true, "noExifData": true } },
     "duplicate": { "isDuplicate": false, "duplicateOf": null, "similarity": 0 },
     "tampering": { "score": 15, "isTampered": false, "signals": ["EXIF data missing — possible metadata stripping"] },
-    "vehicleNumber": "EA4A909", "vehicleNumberValid": false,
-    "confidence": 85,
-    "confidenceDetails": { "deductions": ["EXIF missing (-5)", "invalid plate format (-5)", "GPS from OCR text (-5)"], "quality": "moderate" }
+    "confidence": 100,
+    "confidenceDetails": { "deductions": [], "quality": "good" },
+    "vehicleNumber": "EA4A909",
+    "vehicleNumberValid": false,
+    "tamperingScore": 15
   }
 }

@@ -33,11 +33,10 @@
 | Screenshot | **PASS** (Not detected) | Score: 10 / 100 |
 | Tampering | **PASS** (Clean) | Score: 15 / 100 |
 | Metadata | **INFO** | Format: JPEG \| GPS: Not found \| EXIF: Missing \| DPI: 72 |
-| **Confidence Score** | **85 / 100** | Quality: Moderate |
+| **Confidence Score** | **90 / 100** | Quality: Good |
 
 **Deductions:**
 - Low resolution (-10)
-- EXIF missing (-5)
 
 ---
 
@@ -53,11 +52,10 @@
 | Screenshot | **PASS** (Not detected) | Score: 10 / 100 |
 | Tampering | **PASS** (Clean) | Score: 15 / 100 |
 | Metadata | **INFO** | Format: JPEG \| GPS: 13.1050115, 80.2514811 \| Location: Perambur, Chennai, Tamil Nadu, India \| EXIF: Missing \| DPI: 72 |
-| **Confidence Score** | **85 / 100** | Quality: Moderate |
+| **Confidence Score** | **100 / 100** | Quality: Good |
 
 **Deductions:**
-- Invalid plate format (-5)
-- EXIF missing (-5)
+- None
 
 **Notable:** GPS coordinates extracted from OCR text, reverse-geocoded to Perambur, Chennai, Tamil Nadu, India.
 
@@ -75,12 +73,10 @@
 | Screenshot | **PASS** (Not detected) | Score: 10 / 100 |
 | Tampering | **PASS** (Clean) | Score: 15 / 100 |
 | Metadata | **INFO** | Format: JPEG \| GPS: Not found \| EXIF: Missing \| DPI: 72 |
-| **Confidence Score** | **80 / 100** | Quality: Moderate |
+| **Confidence Score** | **90 / 100** | Quality: Good |
 
 **Deductions:**
 - Low resolution (-10)
-- Invalid plate format (-5)
-- EXIF missing (-5)
 
 ---
 
