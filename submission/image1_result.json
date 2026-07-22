@@ -1,0 +1,17 @@
+{
+  "processingId": "517a2d95-6d44-4d1a-86a1-3c12f63aed75",
+  "originalFilename": "image_1.jpeg",
+  "status": "completed",
+  "analysis": {
+    "blur": { "score": 629.22, "threshold": 100, "pass": true },
+    "brightness": { "score": 118, "tooDark": false, "tooBright": false },
+    "dimensions": { "width": 720, "height": 1280, "pass": false },
+    "metadata": { "format": "jpeg", "hasExif": false, "camera": null, "software": null, "gps": false, "density": 72 },
+    "screenshot": { "score": 10, "isScreenshot": false },
+    "duplicate": { "isDuplicate": false, "duplicateOf": null, "similarity": 0 },
+    "tampering": { "score": 15, "isTampered": false, "signals": ["EXIF data missing — possible metadata stripping"] },
+    "vehicleNumber": null, "vehicleNumberValid": false,
+    "confidence": 85,
+    "confidenceDetails": { "deductions": ["low resolution (-10)", "EXIF missing (-5)"], "quality": "moderate" }
+  }
+}

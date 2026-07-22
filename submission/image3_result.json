@@ -1,0 +1,17 @@
+{
+  "processingId": "8d938b99-86bc-40f0-a12a-870e197b9cdb",
+  "originalFilename": "image_3.jpeg",
+  "status": "completed",
+  "analysis": {
+    "blur": { "score": 237.87, "threshold": 100, "pass": true },
+    "brightness": { "score": 108, "tooDark": false, "tooBright": false },
+    "dimensions": { "width": 720, "height": 1280, "pass": false },
+    "metadata": { "format": "jpeg", "hasExif": false, "camera": null, "software": null, "gps": false, "density": 72 },
+    "screenshot": { "score": 10, "isScreenshot": false },
+    "duplicate": { "isDuplicate": false, "duplicateOf": null, "similarity": 0 },
+    "tampering": { "score": 15, "isTampered": false, "signals": ["EXIF data missing — possible metadata stripping"] },
+    "vehicleNumber": "TB4SEI078", "vehicleNumberValid": false,
+    "confidence": 80,
+    "confidenceDetails": { "deductions": ["low resolution (-10)", "invalid plate format (-5)", "EXIF missing (-5)"], "quality": "moderate" }
+  }
+}
